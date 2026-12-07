@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: EmbarkStudios/cargo-deny-action@17aeb3c839e42274e2b8adf721c8c65edfdc74dd # v2
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
         with:
           command: check all
           manifest-path: nthpartyfinder/Cargo.toml
@@ -69,7 +69,7 @@ jobs:
             --output=nthpartyfinder/osv.sarif
       - name: Upload OSV SARIF
         if: always()
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: nthpartyfinder/osv.sarif
           category: osv-scanner
@@ -96,7 +96,7 @@ jobs:
       # `--verify-signatures` flag shells out to cosign and otherwise fails with
       # "cosign is required for --verify-signatures but is not installed."
       - name: Install cosign (for Opengrep signature verification)
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Install Opengrep (pinned + signature-verified)
         # Bounded retry, because install.sh validates even an explicitly pinned version by
         # listing releases via an UNAUTHENTICATED api.github.com call — which shares a
@@ -146,7 +146,7 @@ jobs:
         run: python3 scripts/filter-opengrep-sarif.py opengrep.sarif
       - name: Upload Opengrep SARIF
         if: always()
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: nthpartyfinder/opengrep.sarif
           category: opengrep
