@@ -45,7 +45,7 @@ chrono = { version = "0.4", features = ["serde"] }
 askama = { version = "0.16", default-features = false, features = ["derive", "std", "urlencode"] }
 base64 = "0.23"
 futures = "0.3"
-scraper = "0.27"
+scraper = "0.29"
 indicatif = { version = "0.18", features = ["tokio"] }
 urlencoding = "2.1"
 ctrlc = "3.4"
