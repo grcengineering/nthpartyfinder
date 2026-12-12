@@ -16,6 +16,13 @@ env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: "-D warnings"
   NER_MODEL_CACHE_KEY: ner-model-v1
+  # Socket Firewall (sfw): crates are downloaded only by the `sfw cargo fetch` /
+  # `sfw cargo install` steps; every other cargo step runs offline, so nothing reaches
+  # crates.io except through the firewall. Builds and tests stay outside sfw on purpose:
+  # through the wrapper, loopback needs a NO_PROXY exemption and a deliberately unresolvable
+  # test name can make it exit 0 mid-suite (repo CLAUDE.md). A failed or partial fetch
+  # therefore shows up as a missing-crate error in the next step, never as a false green.
+  CARGO_NET_OFFLINE: "true"
 
 defaults:
   run:
@@ -33,6 +40,15 @@ jobs:
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           workspaces: nthpartyfinder -> target
+      - name: Install Socket Firewall
+        uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
+        with:
+          mode: firewall-free
+          shims: "false"
+      - name: Fetch crates through Socket Firewall
+        env:
+          CARGO_NET_OFFLINE: "false"
+        run: sfw cargo fetch --locked
       - name: Cache NER model
         id: cache-ner
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -85,6 +101,15 @@ jobs:
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           workspaces: nthpartyfinder -> target
+      - name: Install Socket Firewall
+        uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
+        with:
+          mode: firewall-free
+          shims: "false"
+      - name: Fetch crates through Socket Firewall
+        env:
+          CARGO_NET_OFFLINE: "false"
+        run: sfw cargo fetch --locked
       - name: Cache NER model
         id: cache-ner
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -107,6 +132,15 @@ jobs:
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           workspaces: nthpartyfinder -> target
+      - name: Install Socket Firewall
+        uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
+        with:
+          mode: firewall-free
+          shims: "false"
+      - name: Fetch crates through Socket Firewall
+        env:
+          CARGO_NET_OFFLINE: "false"
+        run: sfw cargo fetch --locked
       - name: Cache NER model
         id: cache-ner
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -139,6 +173,15 @@ jobs:
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           workspaces: nthpartyfinder -> target
+      - name: Install Socket Firewall
+        uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
+        with:
+          mode: firewall-free
+          shims: "false"
+      - name: Fetch crates through Socket Firewall
+        env:
+          CARGO_NET_OFFLINE: "false"
+        run: sfw cargo fetch --locked
       - name: Cache NER model
         id: cache-ner
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -210,6 +253,20 @@ jobs:
           key: ${{ matrix.target }}
           workspaces: nthpartyfinder -> target
 
+      - name: Install Socket Firewall
+        uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
+        with:
+          mode: firewall-free
+          shims: "false"
+      # Windows: cargo's TLS (schannel) can't confirm revocation for the certificate sfw
+      # presents ("the revocation status is unknown") and refuses to connect, so cargo's
+      # revocation check is off on Windows for the sfw steps only (repo owner's decision,
+      # PR #246). Linux and macOS keep cargo's default.
+      - name: Fetch crates through Socket Firewall
+        env:
+          CARGO_NET_OFFLINE: "false"
+          CARGO_HTTP_CHECK_REVOKE: ${{ runner.os == 'Windows' && 'false' || 'true' }}
+        run: sfw cargo fetch --locked
       - name: Cache NER model
         id: cache-ner
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

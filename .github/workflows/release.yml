@@ -93,6 +93,14 @@ jobs:
           - os: windows-latest
             target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.os }}
+    env:
+      # Socket Firewall (sfw): crates are downloaded only by the `sfw cargo fetch` /
+      # `sfw cargo install` steps; every other cargo step runs offline, so nothing reaches
+      # crates.io except through the firewall. Builds and tests stay outside sfw on purpose:
+      # through the wrapper, loopback needs a NO_PROXY exemption and a deliberately unresolvable
+      # test name can make it exit 0 mid-suite (repo CLAUDE.md). A failed or partial fetch
+      # therefore shows up as a missing-crate error in the next step, never as a false green.
+      CARGO_NET_OFFLINE: "true"
     permissions:
       contents: write
       id-token: write # keyless cosign signing of every release artifact (Sigstore/Fulcio OIDC)
@@ -107,6 +115,20 @@ jobs:
         with:
           workspaces: nthpartyfinder -> target
 
+      - name: Install Socket Firewall
+        uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
+        with:
+          mode: firewall-free
+          shims: "false"
+      # Windows: cargo's TLS (schannel) can't confirm revocation for the certificate sfw
+      # presents ("the revocation status is unknown") and refuses to connect, so cargo's
+      # revocation check is off on Windows for the sfw steps only (repo owner's decision,
+      # PR #246). Linux and macOS keep cargo's default.
+      - name: Fetch crates through Socket Firewall
+        env:
+          CARGO_NET_OFFLINE: "false"
+          CARGO_HTTP_CHECK_REVOKE: ${{ runner.os == 'Windows' && 'false' || 'true' }}
+        run: sfw cargo fetch --locked
       - name: Cache NER model
         id: cache-ner
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -153,7 +175,9 @@ jobs:
           tool: cargo-deb
       - name: Install cargo-generate-rpm (Linux)
         if: runner.os == 'Linux'
-        run: cargo install cargo-generate-rpm --locked
+        env:
+          CARGO_NET_OFFLINE: "false"
+        run: sfw cargo install cargo-generate-rpm --locked
 
       - name: Package (.deb)
         if: runner.os == 'Linux'
@@ -212,7 +236,10 @@ jobs:
       - name: Install cargo-wix (Windows)
         if: runner.os == 'Windows'
         continue-on-error: true
-        run: cargo install cargo-wix --locked
+        env:
+          CARGO_NET_OFFLINE: "false"
+          CARGO_HTTP_CHECK_REVOKE: "false" # Windows-only step; see the sfw fetch step above
+        run: sfw cargo install cargo-wix --locked
       - name: Package (.msi)
         if: runner.os == 'Windows'
         continue-on-error: true
@@ -391,6 +418,15 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
 
+      # Crates for the dry-run's verify build come in through Socket Firewall here. The job is
+      # not forced offline: `cargo publish` has to reach crates.io to upload.
+      - name: Install Socket Firewall
+        uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
+        with:
+          mode: firewall-free
+          shims: "false"
+      - name: Fetch crates through Socket Firewall
+        run: sfw cargo fetch --locked
       - name: Dry-run (sanity gate before the irreversible publish)
         run: cargo publish --locked --dry-run
 

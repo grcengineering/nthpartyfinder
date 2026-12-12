@@ -18,6 +18,15 @@ on:
 permissions:
   contents: read
 
+env:
+  # Socket Firewall (sfw): crates are downloaded only by the `sfw cargo fetch` /
+  # `sfw cargo install` steps; every other cargo step runs offline, so nothing reaches
+  # crates.io except through the firewall. Builds and tests stay outside sfw on purpose:
+  # through the wrapper, loopback needs a NO_PROXY exemption and a deliberately unresolvable
+  # test name can make it exit 0 mid-suite (repo CLAUDE.md). A failed or partial fetch
+  # therefore shows up as a missing-crate error in the next step, never as a false green.
+  CARGO_NET_OFFLINE: "true"
+
 jobs:
   canary:
     name: Live DNS canary (adaptive + pinned control)
@@ -32,6 +41,16 @@ jobs:
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           workspaces: nthpartyfinder
+      - name: Install Socket Firewall
+        uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
+        with:
+          mode: firewall-free
+          shims: "false"
+      - name: Fetch crates through Socket Firewall
+        working-directory: nthpartyfinder
+        env:
+          CARGO_NET_OFFLINE: "false"
+        run: sfw cargo fetch --locked
       - name: Build release binary
         working-directory: nthpartyfinder
         run: cargo build --release
