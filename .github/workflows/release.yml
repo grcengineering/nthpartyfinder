@@ -115,26 +115,20 @@ jobs:
         with:
           workspaces: nthpartyfinder -> target
 
-      # Windows legs fetch straight from crates.io for now: there, cargo's TLS (schannel)
-      # can't confirm revocation for the certificate sfw presents and refuses to connect.
-      # Making it work would mean turning off cargo's revocation check, which is a call
-      # for the repo owner, so these legs keep the pre-sfw behaviour.
       - name: Install Socket Firewall
-        if: runner.os != 'Windows'
         uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
         with:
           mode: firewall-free
           shims: "false"
+      # Windows: cargo's TLS (schannel) can't confirm revocation for the certificate sfw
+      # presents ("the revocation status is unknown") and refuses to connect, so cargo's
+      # revocation check is off on Windows for the sfw steps only (repo owner's decision,
+      # PR #246). Linux and macOS keep cargo's default.
       - name: Fetch crates through Socket Firewall
-        if: runner.os != 'Windows'
         env:
           CARGO_NET_OFFLINE: "false"
+          CARGO_HTTP_CHECK_REVOKE: ${{ runner.os == 'Windows' && 'false' || 'true' }}
         run: sfw cargo fetch --locked
-      - name: Fetch crates (Windows, without Socket Firewall)
-        if: runner.os == 'Windows'
-        env:
-          CARGO_NET_OFFLINE: "false"
-        run: cargo fetch --locked
       - name: Cache NER model
         id: cache-ner
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -244,7 +238,8 @@ jobs:
         continue-on-error: true
         env:
           CARGO_NET_OFFLINE: "false"
-        run: cargo install cargo-wix --locked # Windows: no sfw, see the fetch step above
+          CARGO_HTTP_CHECK_REVOKE: "false" # Windows-only step; see the sfw fetch step above
+        run: sfw cargo install cargo-wix --locked
       - name: Package (.msi)
         if: runner.os == 'Windows'
         continue-on-error: true
