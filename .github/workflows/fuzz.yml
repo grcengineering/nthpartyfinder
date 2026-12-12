@@ -23,6 +23,13 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Socket Firewall (sfw): crates are downloaded only by the `sfw cargo fetch` /
+  # `sfw cargo install` steps; every other cargo step runs offline, so nothing reaches
+  # crates.io except through the firewall. Builds and tests stay outside sfw on purpose:
+  # through the wrapper, loopback needs a NO_PROXY exemption and a deliberately unresolvable
+  # test name can make it exit 0 mid-suite (repo CLAUDE.md). A failed or partial fetch
+  # therefore shows up as a missing-crate error in the next step, never as a false green.
+  CARGO_NET_OFFLINE: "true"
 
 defaults:
   run:
@@ -50,8 +57,20 @@ jobs:
       - uses: Swatinem/rust-cache@eedcf2fb1c22f010a0eb66b92f378c110977f266 # v2
         with:
           workspaces: nthpartyfinder/fuzz -> target
+      - name: Install Socket Firewall
+        uses: SocketDev/action@9ba0dc64cc8718a5e775c1cbcad779f4788bf6a6 # v1.4.0
+        with:
+          mode: firewall-free
+          shims: "false"
+      - name: Fetch fuzz crates through Socket Firewall
+        working-directory: nthpartyfinder/fuzz
+        env:
+          CARGO_NET_OFFLINE: "false"
+        run: sfw cargo +nightly-2026-07-22 fetch
       - name: Install cargo-fuzz
-        run: cargo install cargo-fuzz --locked
+        env:
+          CARGO_NET_OFFLINE: "false"
+        run: sfw cargo install cargo-fuzz --locked
       - name: Build all fuzz targets
         run: cargo +nightly-2026-07-22 fuzz build
       - name: Smoke-run each target (30s)
