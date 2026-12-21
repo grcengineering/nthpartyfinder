@@ -1,5 +1,5 @@
 use crate::dns::LogFailure;
-use chrono::Utc;
+use jiff::Timestamp;
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::Path;
@@ -17,7 +17,7 @@ impl VerificationFailureLogger {
     /// Create a new verification failure logger
     pub fn new(output_dir: &str, domain: &str, enabled: bool) -> Self {
         let file_path = if enabled {
-            let timestamp = Utc::now().format("%Y%m%d_%H%M%S");
+            let timestamp = Timestamp::now().strftime("%Y%m%d_%H%M%S");
             Path::new(output_dir)
                 .join(format!(
                     "verification_failures_{}_{}.csv",
@@ -76,7 +76,7 @@ impl VerificationFailureLogger {
             return;
         }
 
-        let timestamp = Utc::now().format("%Y-%m-%d %H:%M:%S UTC");
+        let timestamp = Timestamp::now().strftime("%Y-%m-%d %H:%M:%S UTC");
         let service_str = extracted_service.unwrap_or("N/A");
 
         // Escape CSV fields that contain commas, quotes, or newlines

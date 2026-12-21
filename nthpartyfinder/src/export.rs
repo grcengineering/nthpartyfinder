@@ -1,8 +1,8 @@
 use crate::vendor::{RecordType, VendorRelationship};
 use anyhow::Result;
 use askama::Template;
-use chrono::Utc;
 use csv::Writer;
+use jiff::Timestamp;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::Write;
@@ -479,7 +479,7 @@ pub fn export_markdown(relationships: &[VendorRelationship], output_path: &str) 
     content.push_str(&format!("**Organization:** {}\n\n", root_organization));
     content.push_str(&format!(
         "*Generated on: {}*\n\n",
-        chrono::Utc::now().format("%Y-%m-%d %H:%M:%S UTC")
+        Timestamp::now().strftime("%Y-%m-%d %H:%M:%S UTC")
     ));
 
     // Summary statistics
@@ -895,7 +895,9 @@ pub fn export_html_with_diagnostics(
                 max_depth: 0,
                 unique_domains: 0,
                 unique_organizations: 0,
-                generated_at: Utc::now().format("%Y-%m-%d %H:%M:%S UTC").to_string(),
+                generated_at: Timestamp::now()
+                    .strftime("%Y-%m-%d %H:%M:%S UTC")
+                    .to_string(),
             },
             relationships: Vec::new(),
             relationships_json: "[]".to_string(),
@@ -941,7 +943,9 @@ pub fn export_html_with_diagnostics(
         max_depth,
         unique_domains: unique_domains.len(),
         unique_organizations: unique_orgs.len(),
-        generated_at: Utc::now().format("%Y-%m-%d %H:%M:%S UTC").to_string(),
+        generated_at: Timestamp::now()
+            .strftime("%Y-%m-%d %H:%M:%S UTC")
+            .to_string(),
     };
 
     let relationships_json = serde_json::to_string(relationships)?;
