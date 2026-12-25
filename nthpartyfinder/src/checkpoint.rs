@@ -5,7 +5,7 @@
 // checkpoint is saved. On restart, the user can resume from the checkpoint.
 
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -23,7 +23,7 @@ pub struct Checkpoint {
     pub version: u32,
 
     /// UTC timestamp when checkpoint was created
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 
     /// The root domain being analyzed
     pub root_domain: String,
@@ -87,7 +87,7 @@ impl Checkpoint {
     ) -> Self {
         Self {
             version: CHECKPOINT_VERSION,
-            created_at: Utc::now(),
+            created_at: Timestamp::now(),
             root_domain,
             root_organization,
             max_depth,
@@ -155,7 +155,7 @@ impl Checkpoint {
 
     /// Save checkpoint with a specific timestamp (for testing)
     pub fn save_with_timestamp(&mut self, output_dir: &Path) -> Result<()> {
-        self.created_at = chrono::Utc::now();
+        self.created_at = Timestamp::now();
         self.save(output_dir)
     }
 
@@ -227,7 +227,7 @@ impl Checkpoint {
 #[derive(Debug, Clone)]
 pub struct CheckpointSummary {
     pub root_domain: String,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     pub completed_count: usize,
     pub pending_count: usize,
     pub results_count: usize,
@@ -670,5 +670,53 @@ mod tests {
 
         let popped = checkpoint.pop_pending();
         assert!(popped.is_none());
+    }
+
+    #[test]
+    fn test_checkpoint_deserializes_legacy_chrono_timestamps() {
+        let make_json = |created_at: &str| {
+            format!(
+                r#"{{
+                    "version": {CHECKPOINT_VERSION},
+                    "created_at": "{created_at}",
+                    "root_domain": "example.com",
+                    "root_organization": "Example Inc",
+                    "max_depth": 2,
+                    "current_depth_reached": 1,
+                    "completed_domains": ["example.com"],
+                    "pending_domains": [],
+                    "discovered_vendors": {{}},
+                    "results_count": 3,
+                    "results_file": "",
+                    "settings_hash": "deadbeef01234567"
+                }}"#
+            )
+        };
+
+        let cases = [
+            (
+                "2026-11-20T14:32:05.123456789Z",
+                "2026-11-20T14:32:05.123456789Z",
+            ),
+            ("2026-11-20T14:32:05Z", "2026-11-20T14:32:05Z"),
+            ("2026-11-20T14:32:05.500+00:00", "2026-11-20T14:32:05.5Z"),
+            ("2026-11-20T16:32:05+02:00", "2026-11-20T14:32:05Z"),
+        ];
+
+        for (input, expected_roundtrip) in cases {
+            let cp: Checkpoint = serde_json::from_str(&make_json(input)).unwrap();
+            let serialized = serde_json::to_value(&cp).unwrap();
+            assert_eq!(serialized["created_at"], expected_roundtrip);
+            assert_eq!(
+                cp.created_at.strftime("%Y-%m-%d %H:%M:%S UTC").to_string(),
+                "2026-11-20 14:32:05 UTC"
+            );
+        }
+
+        let from_offset: Checkpoint =
+            serde_json::from_str(&make_json("2026-11-20T14:32:05.500+00:00")).unwrap();
+        let from_zulu: Checkpoint =
+            serde_json::from_str(&make_json("2026-11-20T14:32:05.5Z")).unwrap();
+        assert_eq!(from_offset.created_at, from_zulu.created_at);
     }
 }

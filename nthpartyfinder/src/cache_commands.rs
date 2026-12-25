@@ -5,9 +5,9 @@
 
 use crate::app::AppExitCode;
 use anyhow::{bail, Context, Result};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::path::PathBuf;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::Duration;
 
 use crate::http_client::GatedSend;
 use crate::subprocessor::{SubprocessorCache, SubprocessorUrlCacheEntry};
@@ -528,8 +528,13 @@ pub async fn validate_cache(verbose: bool, specific_domain: Option<&str>) -> Res
 }
 
 fn format_timestamp(timestamp: u64) -> String {
-    let dt: DateTime<Utc> = DateTime::from(UNIX_EPOCH + Duration::from_secs(timestamp));
-    dt.format("%Y-%m-%d %H:%M:%S UTC").to_string()
+    let secs = i64::try_from(timestamp)
+        .unwrap_or(i64::MAX)
+        .clamp(Timestamp::MIN.as_second(), Timestamp::MAX.as_second());
+    Timestamp::from_second(secs)
+        .unwrap_or(Timestamp::UNIX_EPOCH)
+        .strftime("%Y-%m-%d %H:%M:%S UTC")
+        .to_string()
 }
 
 #[cfg(test)]
@@ -541,7 +546,7 @@ mod tests {
     fn test_format_timestamp() {
         let ts = 1704067200; // 2024-01-01 00:00:00 UTC
         let formatted = format_timestamp(ts);
-        assert!(formatted.contains("2024"));
+        assert_eq!(formatted, "2024-01-01 00:00:00 UTC");
     }
 
     #[test]
@@ -549,7 +554,16 @@ mod tests {
         // Timestamp of 0 should still format correctly (1970-01-01)
         let ts = 0;
         let formatted = format_timestamp(ts);
-        assert!(formatted.contains("1970"));
+        assert_eq!(formatted, "1970-01-01 00:00:00 UTC");
+    }
+
+    #[test]
+    fn test_format_timestamp_clamps_overflow() {
+        let formatted = format_timestamp(u64::MAX);
+        assert_eq!(
+            formatted,
+            Timestamp::MAX.strftime("%Y-%m-%d %H:%M:%S UTC").to_string()
+        );
     }
 
     #[test]

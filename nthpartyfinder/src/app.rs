@@ -1109,7 +1109,9 @@ async fn run_review(action: &ReviewCommands) -> Result<()> {
                 use std::io::Write as _;
                 let audit_path =
                     known_vendors::resolved_overrides_path().with_extension("audit.jsonl");
-                let ts = chrono::Utc::now().to_rfc3339();
+                let ts = jiff::Timestamp::now()
+                    .display_with_offset(jiff::tz::Offset::UTC)
+                    .to_string();
                 let written: std::collections::HashSet<String> =
                     report.written.iter().map(|(d, _)| d.clone()).collect();
                 match std::fs::OpenOptions::new()
@@ -2103,7 +2105,7 @@ pub async fn run_inner(mut args: Args, input: &dyn InputSource) -> Result<()> {
                         } else {
                             let created_at = existing_checkpoint
                                 .created_at
-                                .format("%Y-%m-%d %H:%M:%S UTC")
+                                .strftime("%Y-%m-%d %H:%M:%S UTC")
                                 .to_string();
                             let resume_result = logger.suspend_for_io(|| -> Result<Option<bool>> {
                                 println!();
@@ -2869,7 +2871,9 @@ pub async fn run_inner(mut args: Args, input: &dyn InputSource) -> Result<()> {
             &pending_for_review,
             &all_unverified,
             &ov_path,
-            &chrono::Utc::now().to_rfc3339(),
+            &jiff::Timestamp::now()
+                .display_with_offset(jiff::tz::Offset::UTC)
+                .to_string(),
         );
         match review::export_to_json(&export) {
             Ok(json) => match std::fs::write(review_path, json) {
