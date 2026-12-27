@@ -182,7 +182,7 @@ impl Default for KnownVendorsDatabase {
     fn default() -> Self {
         Self {
             version: "1.0.0".to_string(),
-            updated: chrono::Utc::now().format("%Y-%m-%d").to_string(),
+            updated: jiff::Timestamp::now().strftime("%Y-%m-%d").to_string(),
             description: "Known vendor database".to_string(),
             vendors: HashMap::new(),
         }
@@ -443,7 +443,7 @@ impl KnownVendors {
 
         let override_entry = LocalOverride {
             organization: organization.to_string(),
-            added: chrono::Utc::now().format("%Y-%m-%d").to_string(),
+            added: jiff::Timestamp::now().strftime("%Y-%m-%d").to_string(),
             source: "user_confirmed".to_string(),
         };
 
@@ -456,7 +456,7 @@ impl KnownVendors {
             overrides
                 .overrides
                 .insert(domain_lower.clone(), override_entry);
-            overrides.updated = chrono::Utc::now().format("%Y-%m-%d").to_string();
+            overrides.updated = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
             overrides.version = "1.0.0".to_string();
         }
 
@@ -497,11 +497,11 @@ impl KnownVendors {
                 domain_lower.clone(),
                 LocalOverride {
                     organization: organization.to_string(),
-                    added: chrono::Utc::now().format("%Y-%m-%d").to_string(),
+                    added: jiff::Timestamp::now().strftime("%Y-%m-%d").to_string(),
                     source: source.to_string(),
                 },
             );
-            overrides.updated = chrono::Utc::now().format("%Y-%m-%d").to_string();
+            overrides.updated = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
             overrides.version = "1.0.0".to_string();
         }
         self.save_overrides()?;
@@ -530,7 +530,7 @@ impl KnownVendors {
                 .map_err(|_| anyhow!("Failed to acquire write lock on overrides"))?;
             let removed = overrides.overrides.remove(&domain_lower).is_some();
             if removed {
-                overrides.updated = chrono::Utc::now().format("%Y-%m-%d").to_string();
+                overrides.updated = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
             }
             removed
         };

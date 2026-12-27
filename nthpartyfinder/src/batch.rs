@@ -8,7 +8,7 @@
 //! - Error resilience (continue processing if individual domains fail)
 
 use anyhow::{bail, Context, Result};
-use chrono::Utc;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -369,14 +369,18 @@ pub fn new_batch_summary() -> BatchSummary {
         total_relationships: 0,
         domain_results: Vec::new(),
         total_duration_secs: 0.0,
-        started_at: Utc::now().format("%Y-%m-%d %H:%M:%S UTC").to_string(),
+        started_at: Timestamp::now()
+            .strftime("%Y-%m-%d %H:%M:%S UTC")
+            .to_string(),
         completed_at: String::new(),
     }
 }
 
 /// Finalize a batch summary with end time
 pub fn finalize_batch_summary(summary: &mut BatchSummary) {
-    summary.completed_at = Utc::now().format("%Y-%m-%d %H:%M:%S UTC").to_string();
+    summary.completed_at = Timestamp::now()
+        .strftime("%Y-%m-%d %H:%M:%S UTC")
+        .to_string();
     summary.total_domains = summary.domain_results.len();
     summary.successful = summary.domain_results.iter().filter(|r| r.success).count();
     summary.failed = summary.domain_results.iter().filter(|r| !r.success).count();

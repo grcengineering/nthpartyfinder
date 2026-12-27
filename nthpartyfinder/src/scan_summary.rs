@@ -185,7 +185,10 @@ impl ScanSummary {
 }
 
 fn rfc3339(t: SystemTime) -> String {
-    chrono::DateTime::<chrono::Utc>::from(t).to_rfc3339()
+    jiff::Timestamp::try_from(t)
+        .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
+        .display_with_offset(jiff::tz::Offset::UTC)
+        .to_string()
 }
 
 /// Everything the collector needs that is fixed for the life of one scan, plus the live handles
@@ -499,5 +502,12 @@ mod tests {
         assert_eq!(s.domain.as_deref(), Some("example.com"));
         assert_eq!(s.disabled_methods, vec!["ct-logs", "web-org"]);
         assert!(!s.dns_only);
+    }
+
+    #[test]
+    fn rfc3339_formats_system_time_as_utc_offset() {
+        assert_eq!(rfc3339(SystemTime::UNIX_EPOCH), "1970-01-01T00:00:00+00:00");
+        let ts = SystemTime::UNIX_EPOCH + std::time::Duration::new(1_704_067_200, 123_456_000);
+        assert_eq!(rfc3339(ts), "2024-01-01T00:00:00.123456+00:00");
     }
 }
