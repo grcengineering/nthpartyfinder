@@ -233,7 +233,10 @@ jobs:
             target: x86_64-pc-windows-msvc
             artifact_name: nthpartyfinder.exe
             asset_name: nthpartyfinder-windows-x86_64.exe
-          - os: macos-latest
+          # Intel macOS pool, so this leg doesn't queue for the scarce arm64 (macos-latest)
+          # runners that the aarch64 leg needs. Builds natively for x86_64 instead of
+          # cross-compiling from arm64. GitHub retires macos-15-intel in 2027.
+          - os: macos-15-intel
             target: x86_64-apple-darwin
             artifact_name: nthpartyfinder
             asset_name: nthpartyfinder-macos-x86_64
@@ -287,7 +290,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y whois
 
       - name: Install dependencies (macOS)
-        if: matrix.os == 'macos-latest'
+        if: runner.os == 'macOS'
         run: brew install whois
 
       - name: Build
