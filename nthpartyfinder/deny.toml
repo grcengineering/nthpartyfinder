@@ -81,6 +81,13 @@ allow = [
 name = "auto_generate_cdp"
 allow = ["GPL-3.0-or-later"]
 
+# zstd-sys >= 2.2.0 bundles the zstd 1.6.0 C library and declares
+# "BSD-3-Clause AND BSD-2-Clause". Narrow per-crate exception approved on COD-14;
+# no version pin so later zstd-sys patch releases stay covered.
+[[licenses.exceptions]]
+name = "zstd-sys"
+allow = ["BSD-2-Clause"]
+
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
