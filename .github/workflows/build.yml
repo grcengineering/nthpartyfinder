@@ -240,7 +240,9 @@ jobs:
             target: x86_64-apple-darwin
             artifact_name: nthpartyfinder
             asset_name: nthpartyfinder-macos-x86_64
-          - os: macos-latest
+          # Cross-compiles arm64 from the Intel macOS pool: the arm64 (macos-latest) runners
+          # kept cancelling this leg with no runner. Build-only; the binary isn't run here.
+          - os: macos-15-intel
             target: aarch64-apple-darwin
             artifact_name: nthpartyfinder
             asset_name: nthpartyfinder-macos-aarch64
