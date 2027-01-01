@@ -1230,36 +1230,44 @@ fn desired_fd_soft_limit(current_soft: u64, hard: u64) -> Option<u64> {
 #[cfg(unix)]
 #[cfg_attr(coverage_nightly, coverage(off))] // coverage: wraps getrlimit/setrlimit syscalls; the pure decision lives in desired_fd_soft_limit, tested directly
 fn raise_open_file_limit() {
-    // SAFETY: getrlimit/setrlimit called with a valid, fully-initialized rlimit for this process.
-    unsafe {
-        let mut lim = std::mem::MaybeUninit::<libc::rlimit>::uninit();
-        if libc::getrlimit(libc::RLIMIT_NOFILE, lim.as_mut_ptr()) != 0 {
-            return;
-        }
-        let lim = lim.assume_init();
-        // `libc::rlim_t` is a `u64` alias on every target this builds for (Linux + macOS), so these
-        // pass/assign directly without a cast; the helper is defined over `u64`.
-        let Some(target) = desired_fd_soft_limit(lim.rlim_cur, lim.rlim_max) else {
-            return;
-        };
-        let new = libc::rlimit {
-            rlim_cur: target,
-            rlim_max: lim.rlim_max,
-        };
-        if libc::setrlimit(libc::RLIMIT_NOFILE, &new) == 0 {
-            tracing::info!(
-                "Raised open-file limit {} -> {} (hard {}) so a deep scan cannot exhaust file descriptors",
-                lim.rlim_cur,
-                target,
-                lim.rlim_max
-            );
-        } else {
-            tracing::debug!(
-                "Could not raise open-file soft limit from {} (hard {})",
-                lim.rlim_cur,
-                lim.rlim_max
-            );
-        }
+    // Start from a fully initialized value so no `MaybeUninit::assume_init` is needed: on success
+    // getrlimit overwrites both fields, and on failure we return without reading them.
+    let mut lim = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: `&mut lim` is a valid, aligned, exclusive pointer to a live `libc::rlimit` that
+    // outlives the call, which is all getrlimit(2) requires; it writes only within that struct and
+    // keeps no reference to it after returning. RLIMIT_NOFILE is a valid resource constant.
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } != 0 {
+        return;
+    }
+    // `libc::rlim_t` is a `u64` alias on every target this builds for (Linux + macOS), so these
+    // pass/assign directly without a cast; the helper is defined over `u64`.
+    let Some(target) = desired_fd_soft_limit(lim.rlim_cur, lim.rlim_max) else {
+        return;
+    };
+    let new = libc::rlimit {
+        rlim_cur: target,
+        rlim_max: lim.rlim_max,
+    };
+    // SAFETY: `&new` is a valid, aligned pointer to a fully initialized `libc::rlimit` that
+    // outlives the call; setrlimit(2) only reads it and keeps no reference. The new soft limit is
+    // capped at the current hard limit by `desired_fd_soft_limit`, and any rejection is reported
+    // through the return value (handled below), so a failed call leaves the process unchanged.
+    if unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &new) } == 0 {
+        tracing::info!(
+            "Raised open-file limit {} -> {} (hard {}) so a deep scan cannot exhaust file descriptors",
+            lim.rlim_cur,
+            target,
+            lim.rlim_max
+        );
+    } else {
+        tracing::debug!(
+            "Could not raise open-file soft limit from {} (hard {})",
+            lim.rlim_cur,
+            lim.rlim_max
+        );
     }
 }
 
