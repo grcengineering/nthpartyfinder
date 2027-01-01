@@ -941,9 +941,9 @@ dependencies = [
 
 [[package]]
 name = "fancy-regex"
-version = "0.19.2"
+version = "0.22.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d301f5bf187b3c295fce6468d3875037a0bccc5f6b151c63cac2f85babf21912"
+checksum = "1996b6de38a7c9efb92dddfc0f5da1a909aa1bee8a91641da1372caa861157b7"
 dependencies = [
  "bit-set",
  "regex-automata",
