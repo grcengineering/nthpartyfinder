@@ -583,9 +583,7 @@ impl KnownVendors {
         let url = url.unwrap_or(GITHUB_RAW_URL);
 
         // Reject non-HTTPS URLs to prevent downgrade attacks on the sync channel.
-        if !url.starts_with("https://") {
-            return Err(anyhow!("Sync URL must use HTTPS: {}", url));
-        }
+        Self::require_https(url)?;
 
         info!("Syncing known vendors from GitHub: {}", url);
 
@@ -593,9 +591,21 @@ impl KnownVendors {
         self.apply_remote_data(&content)
     }
 
-    /// Fetch raw text from a URL. Caller must validate HTTPS before calling.
+    /// Refuse any sync URL whose scheme is not `https`. Pure (no network), so the
+    /// rejection is unit-tested directly.
+    fn require_https(url: &str) -> Result<()> {
+        match url::Url::parse(url) {
+            Ok(parsed) if parsed.scheme() == "https" => Ok(()),
+            _ => Err(anyhow!("Sync URL must use HTTPS: {}", url)),
+        }
+    }
+
+    /// Fetch raw text from a URL. HTTPS is enforced here at the request boundary,
+    /// so no caller can downgrade the transport to cleartext.
     #[cfg_attr(coverage_nightly, coverage(off))]
     async fn fetch_url(url: &str) -> Result<String> {
+        Self::require_https(url)?;
+
         let client = reqwest::Client::builder()
             .timeout(std::time::Duration::from_secs(30))
             .build()?;
@@ -1911,10 +1921,12 @@ mod tests {
         let base_path = write_base_db(dir.path(), &[]);
         let overrides_path = dir.path().join("overrides.json");
         let kv = KnownVendors::load_from_paths(&base_path, &overrides_path).unwrap();
-        // HTTP URL must be rejected before any network attempt
+        // A non-HTTPS URL must be rejected before any network attempt. (The
+        // non-loopback http:// case is asserted on the pure `require_https` below,
+        // so no test sends a cleartext URL toward the request sink.)
         let result = kv
             .sync_from_github(Some(
-                "http://invalid-url-that-does-not-exist.example.com/data.json",
+                "ftp://invalid-url-that-does-not-exist.example.com/data.json",
             ))
             .await;
         assert!(result.is_err());
@@ -1922,6 +1934,38 @@ mod tests {
             result.unwrap_err().to_string().contains("must use HTTPS"),
             "expected HTTPS enforcement error"
         );
+    }
+
+    #[test]
+    fn test_require_https_accepts_https() {
+        assert!(KnownVendors::require_https(GITHUB_RAW_URL).is_ok());
+        assert!(KnownVendors::require_https("https://example.com/data.json").is_ok());
+    }
+
+    #[test]
+    fn test_require_https_rejects_non_https() {
+        for url in [
+            "http://invalid-url-that-does-not-exist.example.com/data.json",
+            "http://raw.githubusercontent.com/x/known_vendors.json",
+            "http://127.0.0.1/data.json",
+            "ftp://example.com/data.json",
+            "https//missing-colon.example.com",
+            "",
+        ] {
+            let err = KnownVendors::require_https(url).expect_err(url);
+            assert!(err.to_string().contains("must use HTTPS"), "{url}: {err}");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_fetch_url_rejects_non_https_before_request() {
+        // The request boundary enforces HTTPS itself, independent of
+        // sync_from_github. The host does not exist, so a fetch error instead of
+        // the HTTPS error would mean the check was skipped.
+        let err = KnownVendors::fetch_url("ftp://nonexistent.invalid/data.json")
+            .await
+            .expect_err("non-https must be rejected at the fetch boundary");
+        assert!(err.to_string().contains("must use HTTPS"), "got: {err}");
     }
 
     // ── sync_from_github success path (wiremock) ─────────────────────
