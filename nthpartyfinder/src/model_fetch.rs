@@ -143,6 +143,41 @@ fn validate_url(url: &str) -> Result<(), ModelFetchError> {
     Ok(())
 }
 
+/// Transport check enforced at the request boundary in [`stream_files_into`]:
+/// every URL handed to `client.get` must be HTTPS, whatever the caller did.
+///
+/// Test builds alone also accept plain `http://` to a loopback host, because the
+/// hermetic wiremock server only serves `http://127.0.0.1`. Release builds have no
+/// such exception, so nothing can downgrade the model download to cleartext.
+fn require_https_transport(url: &str) -> Result<(), ModelFetchError> {
+    let parsed = url::Url::parse(url).map_err(|e| ModelFetchError::InvalidUrl {
+        url: url.to_string(),
+        reason: e.to_string(),
+    })?;
+
+    if parsed.scheme() == "https" {
+        return Ok(());
+    }
+
+    #[cfg(test)]
+    {
+        let loopback = match parsed.host() {
+            Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+            Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+            Some(url::Host::Domain(d)) => d == "localhost",
+            None => false,
+        };
+        if parsed.scheme() == "http" && loopback {
+            return Ok(());
+        }
+    }
+
+    Err(ModelFetchError::InvalidUrl {
+        url: url.to_string(),
+        reason: format!("scheme must be https, got '{}'", parsed.scheme()),
+    })
+}
+
 /// Compute the lowercase hex SHA-256 of a file's contents, streaming it in
 /// chunks so we never hold a 183 MB buffer in memory.
 fn sha256_file(path: &Path) -> std::io::Result<String> {
@@ -272,6 +307,8 @@ async fn stream_files_into(
 
     for file in files {
         let url = join_url(base_url, file.name);
+        // Enforce HTTPS at the request boundary itself, not only in the caller.
+        require_https_transport(&url)?;
 
         // Stage to a temp file confined to the destination dir. The filename is a
         // fixed compile-time constant joined to a known dir — no path traversal.
@@ -486,6 +523,37 @@ mod tests {
             ModelFetchError::InvalidUrl { reason, .. } => assert!(reason.contains("https")),
             other => panic!("expected InvalidUrl, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn test_require_https_transport_accepts_https() {
+        assert!(require_https_transport(MODEL_BASE_URL).is_ok());
+        assert!(require_https_transport("https://github.com/x/model.onnx").is_ok());
+    }
+
+    #[test]
+    fn test_require_https_transport_rejects_non_https() {
+        for url in [
+            "http://github.com/x/model.onnx",
+            "http://example.com/model.onnx",
+            "ftp://github.com/x/model.onnx",
+            "not a url",
+        ] {
+            match require_https_transport(url) {
+                Err(ModelFetchError::InvalidUrl { .. }) => {}
+                other => panic!("{url}: expected InvalidUrl, got {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn test_require_https_transport_test_build_loopback_exception_is_narrow() {
+        // Only the test build's wiremock loopback may use plain http.
+        assert!(require_https_transport("http://127.0.0.1:8080/a.bin").is_ok());
+        assert!(require_https_transport("http://[::1]:8080/a.bin").is_ok());
+        assert!(require_https_transport("http://localhost/a.bin").is_ok());
+        assert!(require_https_transport("http://127.0.0.1.example.com/a.bin").is_err());
+        assert!(require_https_transport("http://localhost.example.com/a.bin").is_err());
     }
 
     #[test]
@@ -799,10 +867,44 @@ mod tests {
                 sha256: "0000000000000000000000000000000000000000000000000000000000000000",
                 size: 1,
             }];
-            let err = download_and_verify_into("http://github.com/x/", dir.path(), &files)
+            // Loopback http: the entry point checks the scheme before the host, so
+            // this proves http is refused by the public boundary (the non-loopback
+            // case is covered by the pure validator tests, which issue no request).
+            let err = download_and_verify_into("http://127.0.0.1/x/", dir.path(), &files)
                 .await
                 .expect_err("http scheme must be rejected");
-            assert!(matches!(err, ModelFetchError::InvalidUrl { .. }));
+            match err {
+                ModelFetchError::InvalidUrl { reason, .. } => {
+                    assert!(reason.contains("scheme must be https"), "got: {reason}")
+                }
+                other => panic!("expected InvalidUrl, got {other:?}"),
+            }
+            assert!(!dir.path().join("model.onnx").exists());
+        });
+    }
+
+    #[test]
+    fn test_stream_files_into_rejects_non_https_before_request() {
+        // The request boundary itself refuses a non-https URL even when a caller
+        // skips download_and_verify_into's validation. No request is sent: the
+        // host does not exist, so a Network error would mean the check was missed.
+        run(async {
+            let dir = tempdir().unwrap();
+            let files = [ModelFile {
+                name: "model.onnx",
+                sha256: "0000000000000000000000000000000000000000000000000000000000000000",
+                size: 1,
+            }];
+            let err = stream_files_into("ftp://nonexistent.invalid/x/", dir.path(), &files)
+                .await
+                .expect_err("non-https scheme must be rejected at the fetch boundary");
+            match err {
+                ModelFetchError::InvalidUrl { reason, .. } => {
+                    assert!(reason.contains("scheme must be https"), "got: {reason}")
+                }
+                other => panic!("expected InvalidUrl, got {other:?}"),
+            }
+            assert!(!dir.path().join("model.onnx").exists());
         });
     }
 
