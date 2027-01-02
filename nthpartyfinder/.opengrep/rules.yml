@@ -21,7 +21,9 @@ rules:
     languages: [rust]
 
   - id: no-eprintln-in-prod
-    pattern: eprintln!($...)
+    # `...` matches any argument list (none, one or many). The previous
+    # `$...` form was not a valid ellipsis, so the rule matched nothing.
+    pattern: eprintln!(...)
     paths:
       include:
         - src/**/*.rs
@@ -30,15 +32,26 @@ rules:
     languages: [rust]
 
   - id: sensitive-data-in-logs
+    # Any log call (bare, `tracing::` or `log::` path, any number of arguments)
+    # whose text mentions a credential word, case-insensitively.
+    # `pattern-regex` inside `patterns:` only matches within the log call's span.
+    # The previous form used an invalid `$<MSG>` metavariable and put
+    # `metavariable-regex` outside `patterns:`, so it matched nothing.
     patterns:
       - pattern-either:
-          - pattern: debug!($<MSG>)
-          - pattern: info!($<MSG>)
-          - pattern: warn!($<MSG>)
-          - pattern: error!($<MSG>)
-    metavariable-regex:
-      metavariable: $MSG
-      regex: ".*(password|secret|key|token|credential).*"
+          - pattern: debug!(...)
+          - pattern: info!(...)
+          - pattern: warn!(...)
+          - pattern: error!(...)
+          - pattern: tracing::debug!(...)
+          - pattern: tracing::info!(...)
+          - pattern: tracing::warn!(...)
+          - pattern: tracing::error!(...)
+          - pattern: log::debug!(...)
+          - pattern: log::info!(...)
+          - pattern: log::warn!(...)
+          - pattern: log::error!(...)
+      - pattern-regex: '(?i)(password|secret|key|token|credential)'
     message: "Potential sensitive data in log statement"
     severity: ERROR
     languages: [rust]
