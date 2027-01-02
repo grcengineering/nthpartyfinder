@@ -83,7 +83,7 @@ impl RateLimiter {
             match self.try_acquire() {
                 None => return, // Token acquired
                 Some(wait_duration) => {
-                    debug!("Rate limiter waiting {:?} for token", wait_duration);
+                    debug!("Rate limiter waiting {:?} for permit", wait_duration);
                     sleep(wait_duration).await;
                     // Re-check after sleep - token may still not be available
                     // if other tasks consumed tokens during our sleep
@@ -163,7 +163,7 @@ impl SharedRateLimiter {
                     // near-zero wait re-attempt the lock at slightly different times.
                     let effective = wait_duration.max(MIN_BACKOFF) + jitter;
                     debug!(
-                        "Rate limiter waiting {:?} for token (lock released, floored+jittered from {:?})",
+                        "Rate limiter waiting {:?} for permit (lock released, floored+jittered from {:?})",
                         effective, wait_duration
                     );
                     sleep(effective).await;
